@@ -28,6 +28,7 @@
 
 #include <mgba/core/interface.h>
 #include <mgba-util/configuration.h>
+#include <mgba-util/als.h>
 
 using namespace QGBA;
 
@@ -77,7 +78,21 @@ InputController::InputController(QWidget* topLevel, QObject* parent)
 	m_lux.p = this;
 	m_lux.sample = [](GBALuminanceSource* context) {
 		InputControllerLux* lux = static_cast<InputControllerLux*>(context);
-		lux->value = 0xFF - lux->p->m_luxValue;
+		if (mALSHasSensor()) {
+			int level = mALSReadLevel();
+			if (level >= 0) {
+				if (level > 15) level = 15;
+				int value = 0x16;
+				if (level > 0) {
+					value += (level * (0xFF - 0x16)) / 15;
+				}
+				lux->value = 0xFF - value;
+			} else {
+				lux->value = 0xFF - lux->p->m_luxValue;
+			}
+		} else {
+			lux->value = 0xFF - lux->p->m_luxValue;
+		}
 	};
 
 	m_lux.readLuminance = [](GBALuminanceSource* context) {

@@ -18,6 +18,7 @@
 #include <mgba-util/image/png-io.h>
 #include <mgba-util/memory.h>
 #include <mgba-util/vfs.h>
+#include <mgba-util/als.h>
 
 #ifdef PSP2
 #include <psp2/io/stat.h>
@@ -175,13 +176,22 @@ static void _drawState(struct GUIBackground* background, void* id) {
 }
 
 static void _updateLux(struct GBALuminanceSource* lux) {
-	UNUSED(lux);
+	if (mALSHasSensor()) {
+		struct mGUIRunnerLux* runnerLux = (struct mGUIRunnerLux*) lux;
+		runnerLux->sensorLevel = mALSReadLevel();
+	}
 }
 
 static uint8_t _readLux(struct GBALuminanceSource* lux) {
 	struct mGUIRunnerLux* runnerLux = (struct mGUIRunnerLux*) lux;
 	int value = 0x16;
-	if (runnerLux->luxLevel > 0) {
+	if (mALSHasSensor() && runnerLux->sensorLevel >= 0) {
+		int level = runnerLux->sensorLevel;
+		if (level > 15) level = 15;
+		if (level > 0) {
+			value += (level * (0xFF - 0x16)) / 15;
+		}
+	} else if (runnerLux->luxLevel > 0) {
 		value += GBA_LUX_LEVELS[runnerLux->luxLevel - 1];
 	}
 	return 0xFF - value;
@@ -216,6 +226,7 @@ void mGUIInit(struct mGUIRunner* runner, const char* port) {
 	runner->luminanceSource.d.readLuminance = _readLux;
 	runner->luminanceSource.d.sample = _updateLux;
 	runner->luminanceSource.luxLevel = 0;
+	runner->luminanceSource.sensorLevel = -1;
 	runner->background.d.draw = _drawBackground;
 	runner->background.p = runner;
 	runner->fps = 0;

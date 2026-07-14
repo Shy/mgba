@@ -43,6 +43,7 @@ struct mCore;
 struct mGUIRunnerLux {
 	struct GBALuminanceSource d;
 	int luxLevel;
+	int sensorLevel;
 };
 
 #ifndef DISABLE_THREADING

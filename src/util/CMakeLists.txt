@@ -1,5 +1,6 @@
 include(ExportDirectory)
 set(BASE_SOURCE_FILES
+	als.c
 	circle-buffer.c
 	configuration.c
 	crc32.c
@@ -41,6 +42,7 @@ set(GUI_FILES
 	gui/menu.c)
 
 set(TEST_FILES
+	test/als.c
 	test/circle-buffer.c
 	test/color.c
 	test/geometry.c
