@@ -88,7 +88,7 @@ def parseOtoolLine(line, execPath, root):
 
 def updateMachO(bin, execPath, root):
 	global qtPath
-	otoolOutput = subprocess.check_output([otool, '-L', bin])
+	otoolOutput = subprocess.check_output([otool, '-L', bin]).decode('utf-8')
 	toUpdate = []
 	for line in otoolOutput.split('\n'):
 		oldPath, newPath, oldExecPath, newExecPath = parseOtoolLine(line, execPath, root)
