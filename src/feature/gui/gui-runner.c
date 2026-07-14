@@ -178,15 +178,15 @@ static void _drawState(struct GUIBackground* background, void* id) {
 static void _updateLux(struct GBALuminanceSource* lux) {
 	if (mALSHasSensor()) {
 		struct mGUIRunnerLux* runnerLux = (struct mGUIRunnerLux*) lux;
-		runnerLux->luxLevel = mALSReadLevel();
+		runnerLux->sensorLevel = mALSReadLevel();
 	}
 }
 
 static uint8_t _readLux(struct GBALuminanceSource* lux) {
 	struct mGUIRunnerLux* runnerLux = (struct mGUIRunnerLux*) lux;
 	int value = 0x16;
-	if (mALSHasSensor()) {
-		int level = runnerLux->luxLevel;
+	if (mALSHasSensor() && runnerLux->sensorLevel >= 0) {
+		int level = runnerLux->sensorLevel;
 		if (level > 15) level = 15;
 		if (level > 0) {
 			value += (level * (0xFF - 0x16)) / 15;
@@ -226,6 +226,7 @@ void mGUIInit(struct mGUIRunner* runner, const char* port) {
 	runner->luminanceSource.d.readLuminance = _readLux;
 	runner->luminanceSource.d.sample = _updateLux;
 	runner->luminanceSource.luxLevel = 0;
+	runner->luminanceSource.sensorLevel = -1;
 	runner->background.d.draw = _drawBackground;
 	runner->background.p = runner;
 	runner->fps = 0;

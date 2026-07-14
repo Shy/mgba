@@ -80,12 +80,16 @@ InputController::InputController(QWidget* topLevel, QObject* parent)
 		InputControllerLux* lux = static_cast<InputControllerLux*>(context);
 		if (mALSHasSensor()) {
 			int level = mALSReadLevel();
-			if (level > 15) level = 15;
-			int value = 0x16;
-			if (level > 0) {
-				value += (level * (0xFF - 0x16)) / 15;
+			if (level >= 0) {
+				if (level > 15) level = 15;
+				int value = 0x16;
+				if (level > 0) {
+					value += (level * (0xFF - 0x16)) / 15;
+				}
+				lux->value = 0xFF - value;
+			} else {
+				lux->value = 0xFF - lux->p->m_luxValue;
 			}
-			lux->value = 0xFF - value;
 		} else {
 			lux->value = 0xFF - lux->p->m_luxValue;
 		}
