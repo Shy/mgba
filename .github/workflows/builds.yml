@@ -58,6 +58,9 @@ jobs:
             libqt5multimedia5-plugins \
             libsdl2-dev \
             libzip-dev \
+            zipcmp \
+            zipmerge \
+            ziptool \
             libpng-dev \
             zlib1g-dev \
             libedit-dev \
