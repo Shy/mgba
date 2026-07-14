@@ -249,7 +249,7 @@ if(APPLE)
 		set(MACOSX_SDK ${CMAKE_SYSTEM_VERSION})
 	endif()
 	add_definitions(-D_DARWIN_C_SOURCE)
-	list(APPEND OS_LIB "-framework Foundation")
+	list(APPEND OS_LIB "-framework Foundation" "-framework IOKit" "-framework CoreFoundation")
 
 	# Xcode 15 introduced a warning about duplicate libraries that CMake doesn't disable itself, we do it here globally
 	if(MACOSX_SDK VERSION_GREATER_EQUAL 10.15)
