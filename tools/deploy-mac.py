@@ -59,9 +59,8 @@ def makedirs(path):
 def parseOtoolLine(line, execPath, root):
 	if not line.startswith('\t'):
 		return None, None, None, None
-	line = line[1:]
-	match = re.match(r'(\S.*) \(compatibility version.*\)', line)
-	path = match.group(1)
+	line = line[1:].strip()
+	path = line.split(' (compatibility version')[0].strip()
 	split = splitPath(path)
 	newExecPath = ['@executable_path', '..', 'Frameworks']
 	newPath = execPath[:-1]
@@ -72,10 +71,15 @@ def parseOtoolLine(line, execPath, root):
 		split[:1] = execPath
 	if split[0] == '/' and not os.access(joinPath(split), os.F_OK):
 		split[:1] = root
-	oldPath = os.path.realpath(joinPath(split))
+	
+	oldPath = joinPath(split)
+	if split[0] == '@rpath' or split[0] == '@loader_path':
+		return None, None, None, None # Best effort ignore for unresolved relative paths
+
+	oldPath = os.path.realpath(oldPath)
 	split = splitPath(oldPath)
 	isFramework = False
-	if not split[-1].endswith('.dylib'):
+	if not split[-1].endswith('.dylib') and not split[-1].endswith('.so'):
 		isFramework = True
 		split, framework = findFramework(split)
 	newPath.append(split[-1])
@@ -101,6 +105,10 @@ def updateMachO(bin, execPath, root):
 				print('Skipping copying {}, already done.'.format(oldPath))
 			newPath = None
 		elif os.path.abspath(oldPath) != os.path.abspath(newPath):
+			if not os.path.exists(oldPath):
+				if verbose:
+					print('Warning: Dependency {} not found, skipping.'.format(oldPath))
+				continue
 			if verbose:
 				print('Copying {} to {}...'.format(oldPath, newPath))
 			parent, child = os.path.split(newPath)
@@ -167,6 +175,9 @@ if __name__ == '__main__':
 			conf.write('[Paths]\nPlugins = PlugIns\n')
 		plugins = args.qt_plugins.split(',')
 		for plugin in plugins:
+			if not qtPath:
+				print('Warning: Qt path not found, skipping plugin {}'.format(plugin))
+				continue
 			plugin = plugin.strip()
 			kind, plug = os.path.split(plugin)
 			newDir = os.path.join(args.bundle, 'Contents/PlugIns/', kind)
@@ -175,6 +186,9 @@ if __name__ == '__main__':
 			pluginSource = os.path.join(qtPath, 'plugins', plugin)
 			if not os.path.exists(pluginSource):
 				pluginSource = os.path.join(qtPath, 'share', 'qt', 'plugins', plugin)
+			if not os.path.exists(pluginSource):
+				print('Warning: Plugin {} not found in {}, skipping.'.format(plugin, qtPath))
+				continue
 			shutil.copy2(pluginSource, newPath)
 			updateMachO(newPath, splitPath(os.path.join(args.bundle, 'Contents/MacOS')), splitPath(args.root))
 	if args.sign:
