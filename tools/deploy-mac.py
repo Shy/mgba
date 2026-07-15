@@ -36,6 +36,8 @@ def findFramework(path):
 
 def findQtPath(path):
 	parent, child = findFramework(splitPath(path))
+	if not parent:
+		return joinPath(splitPath(path)[:-2])
 	return joinPath(parent[:-2])
 
 def makedirs(path):
@@ -170,11 +172,14 @@ if __name__ == '__main__':
 			newDir = os.path.join(args.bundle, 'Contents/PlugIns/', kind)
 			makedirs(newDir)
 			newPath = os.path.join(newDir, plug)
-			shutil.copy2(os.path.join(qtPath, 'plugins', plugin), newPath)
+			pluginSource = os.path.join(qtPath, 'plugins', plugin)
+			if not os.path.exists(pluginSource):
+				pluginSource = os.path.join(qtPath, 'share', 'qt', 'plugins', plugin)
+			shutil.copy2(pluginSource, newPath)
 			updateMachO(newPath, splitPath(os.path.join(args.bundle, 'Contents/MacOS')), splitPath(args.root))
 	if args.sign:
-		args = ['codesign', '-s', args.sign, '-vf', '-o', 'runtime']
+		codesign_args = ['codesign', '-s', args.sign, '-vf', '-o', 'runtime']
 		if args.entitlements:
-			args.extend(['--entitlements', args.entitlements])
-		args.append(args.bundle)
-		subprocess.check_call(args)
+			codesign_args.extend(['--entitlements', args.entitlements])
+		codesign_args.append(args.bundle)
+		subprocess.check_call(codesign_args)
