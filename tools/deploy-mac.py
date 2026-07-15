@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+from functools import reduce
 
 qtPath = None
 verbose = False
@@ -35,6 +36,8 @@ def findFramework(path):
 
 def findQtPath(path):
 	parent, child = findFramework(splitPath(path))
+	if not parent:
+		return joinPath(splitPath(path)[:-2])
 	return joinPath(parent[:-2])
 
 def makedirs(path):
@@ -56,9 +59,8 @@ def makedirs(path):
 def parseOtoolLine(line, execPath, root):
 	if not line.startswith('\t'):
 		return None, None, None, None
-	line = line[1:]
-	match = re.match(r'(\S.*) \(compatibility version.*\)', line)
-	path = match.group(1)
+	line = line[1:].strip()
+	path = line.split(' (compatibility version')[0].strip()
 	split = splitPath(path)
 	newExecPath = ['@executable_path', '..', 'Frameworks']
 	newPath = execPath[:-1]
@@ -69,10 +71,15 @@ def parseOtoolLine(line, execPath, root):
 		split[:1] = execPath
 	if split[0] == '/' and not os.access(joinPath(split), os.F_OK):
 		split[:1] = root
-	oldPath = os.path.realpath(joinPath(split))
+	
+	oldPath = joinPath(split)
+	if split[0] == '@rpath' or split[0] == '@loader_path':
+		return None, None, None, None # Best effort ignore for unresolved relative paths
+
+	oldPath = os.path.realpath(oldPath)
 	split = splitPath(oldPath)
 	isFramework = False
-	if not split[-1].endswith('.dylib'):
+	if not split[-1].endswith('.dylib') and not split[-1].endswith('.so'):
 		isFramework = True
 		split, framework = findFramework(split)
 	newPath.append(split[-1])
@@ -87,7 +94,7 @@ def parseOtoolLine(line, execPath, root):
 
 def updateMachO(bin, execPath, root):
 	global qtPath
-	otoolOutput = subprocess.check_output([otool, '-L', bin])
+	otoolOutput = subprocess.check_output([otool, '-L', bin]).decode('utf-8')
 	toUpdate = []
 	for line in otoolOutput.split('\n'):
 		oldPath, newPath, oldExecPath, newExecPath = parseOtoolLine(line, execPath, root)
@@ -98,6 +105,10 @@ def updateMachO(bin, execPath, root):
 				print('Skipping copying {}, already done.'.format(oldPath))
 			newPath = None
 		elif os.path.abspath(oldPath) != os.path.abspath(newPath):
+			if not os.path.exists(oldPath):
+				if verbose:
+					print('Warning: Dependency {} not found, skipping.'.format(oldPath))
+				continue
 			if verbose:
 				print('Copying {} to {}...'.format(oldPath, newPath))
 			parent, child = os.path.split(newPath)
@@ -122,7 +133,8 @@ def updateMachO(bin, execPath, root):
 				print('Updating Mach-O id from {} to {}...'.format(oldExecPath, newExecPath))
 			args.extend(['-id', newExecPath])
 	args.append(bin)
-	subprocess.check_call(args)
+	if len(args) > 2:
+		subprocess.check_call(args)
 
 if __name__ == '__main__':
 	parser = argparse.ArgumentParser()
@@ -163,16 +175,25 @@ if __name__ == '__main__':
 			conf.write('[Paths]\nPlugins = PlugIns\n')
 		plugins = args.qt_plugins.split(',')
 		for plugin in plugins:
+			if not qtPath:
+				print('Warning: Qt path not found, skipping plugin {}'.format(plugin))
+				continue
 			plugin = plugin.strip()
 			kind, plug = os.path.split(plugin)
 			newDir = os.path.join(args.bundle, 'Contents/PlugIns/', kind)
 			makedirs(newDir)
 			newPath = os.path.join(newDir, plug)
-			shutil.copy2(os.path.join(qtPath, 'plugins', plugin), newPath)
+			pluginSource = os.path.join(qtPath, 'plugins', plugin)
+			if not os.path.exists(pluginSource):
+				pluginSource = os.path.join(qtPath, 'share', 'qt', 'plugins', plugin)
+			if not os.path.exists(pluginSource):
+				print('Warning: Plugin {} not found in {}, skipping.'.format(plugin, qtPath))
+				continue
+			shutil.copy2(pluginSource, newPath)
 			updateMachO(newPath, splitPath(os.path.join(args.bundle, 'Contents/MacOS')), splitPath(args.root))
 	if args.sign:
-		args = ['codesign', '-s', args.sign, '-vf', '-o', 'runtime']
+		codesign_args = ['codesign', '-s', args.sign, '-vf', '-o', 'runtime']
 		if args.entitlements:
-			args.extend(['--entitlements', args.entitlements])
-		args.append(args.bundle)
-		subprocess.check_call(args)
+			codesign_args.extend(['--entitlements', args.entitlements])
+		codesign_args.append(args.bundle)
+		subprocess.check_call(codesign_args)

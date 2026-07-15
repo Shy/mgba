@@ -1,0 +1,93 @@
+name: Builds
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - '**'
+
+jobs:
+  macos:
+    name: macOS Build
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          brew update
+          brew install cmake qt@5 sdl2 libzip ffmpeg lua libedit pkg-config
+
+      - name: Configure and build
+        run: |
+          mkdir build
+          cd build
+          cmake -DCMAKE_PREFIX_PATH=$(brew --prefix qt@5) -DCMAKE_BUILD_TYPE=Release ..
+          make -j$(sysctl -n hw.ncpu)
+
+      - name: Package application
+        run: |
+          python3 tools/deploy-mac.py -R "$(brew --prefix)" -p "platforms/libqcocoa.dylib" build/src/platform/qt/mGBA.app
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mGBA-macOS
+          path: build/src/platform/qt/mGBA.app
+
+  linux:
+    name: Linux Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            pkg-config \
+            qtmultimedia5-dev \
+            qtbase5-dev \
+            qttools5-dev-tools \
+            libqt5multimedia5-plugins \
+            libsdl2-dev \
+            libzip-dev \
+            zipcmp \
+            zipmerge \
+            ziptool \
+            libpng-dev \
+            zlib1g-dev \
+            libedit-dev \
+            libsqlite3-dev \
+            libelf-dev \
+            liblua5.3-dev \
+            libjson-c-dev \
+            libavcodec-dev \
+            libavformat-dev \
+            libswscale-dev \
+            libswresample-dev \
+            libavutil-dev
+
+      - name: Configure and build
+        run: |
+          mkdir build
+          cd build
+          cmake -DCMAKE_BUILD_TYPE=Release ..
+          make -j$(nproc)
+
+      - name: Install to package directory
+        run: |
+          cd build
+          make install DESTDIR=install_dir
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mGBA-Linux
+          path: build/install_dir
